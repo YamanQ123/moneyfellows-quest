@@ -1,0 +1,62 @@
+version: "3.9"
+
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: mf-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
+  postgres:
+    image: postgres:15
+    container_name: mf-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: moneyfellows
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d moneyfellows"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  transactions-api:
+    build:
+      context: ./src/transactions-service
+      dockerfile: Transactions.Api/Dockerfile
+    container_name: transactions-api
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__db: Host=postgres;Port=5432;Database=moneyfellows;Username=postgres;Password=postgres
+      Rabbit__Host: rabbitmq
+      Rabbit__User: guest
+      Rabbit__Pass: guest
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
+    ports:
+      - "5001:8080"
+
+  payments-api:
+    build:
+      context: ./src/payments-service
+      dockerfile: Payments.Api/Dockerfile
+    container_name: payments-api
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__db: Host=postgres;Port=5432;Database=moneyfellows;Username=postgres;Password=postgres
+      Rabbit__Host: rabbitmq
+      Rabbit__User: guest
+      Rabbit__Pass: guest
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
+    ports:
+      - "5002:8080"
